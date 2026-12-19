@@ -1,18 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
-import '../models/models.dart';
+import '../../core/theme.dart';
+import '../../data/models.dart';
+import '../../state/app_store.dart';
 
-class DownloadsScreen extends StatelessWidget {
-  final List<DownloadItem> downloads;
-  final ValueChanged<DownloadItem> onAdd;
-  final ValueChanged<String> onRemove;
-
-  const DownloadsScreen({
-    super.key,
-    required this.downloads,
-    required this.onAdd,
-    required this.onRemove,
-  });
+class DownloadsView extends StatelessWidget {
+  final AppStore store;
+  const DownloadsView({super.key, required this.store});
 
   void _showAddDialog(BuildContext context) {
     final titleCtrl = TextEditingController();
@@ -25,6 +19,7 @@ class DownloadsScreen extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             TextField(controller: titleCtrl, decoration: const InputDecoration(labelText: 'Title')),
+            const SizedBox(height: 10),
             TextField(controller: urlCtrl, decoration: const InputDecoration(labelText: 'Direct MP4/WebM URL')),
           ],
         ),
@@ -33,7 +28,7 @@ class DownloadsScreen extends StatelessWidget {
           FilledButton(
             onPressed: () {
               if (titleCtrl.text.isNotEmpty && urlCtrl.text.isNotEmpty) {
-                onAdd(DownloadItem(
+                store.addDownload(DownloadItem(
                   id: 'dl-${DateTime.now().millisecondsSinceEpoch}',
                   title: titleCtrl.text.trim(),
                   url: urlCtrl.text.trim(),
@@ -67,10 +62,10 @@ class DownloadsScreen extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 16),
-        if (downloads.isEmpty)
+        if (store.downloads.isEmpty)
           const Text('No saved bookmarks or direct downloads yet.', style: TextStyle(color: AppColors.textMuted))
         else
-          ...downloads.map((d) => Card(
+          ...store.downloads.map((d) => Card(
                 margin: const EdgeInsets.only(bottom: 10),
                 child: ListTile(
                   leading: const Icon(Icons.download_done_rounded, color: AppColors.success),
@@ -83,7 +78,10 @@ class DownloadsScreen extends StatelessWidget {
                         onPressed: () => launchUrl(Uri.parse(d.url), mode: LaunchMode.externalApplication),
                         child: const Text('Open'),
                       ),
-                      IconButton(onPressed: () => onRemove(d.id), icon: const Icon(Icons.delete_outline_rounded)),
+                      IconButton(
+                        onPressed: () => store.removeDownload(d.id),
+                        icon: const Icon(Icons.delete_outline_rounded),
+                      ),
                     ],
                   ),
                 ),

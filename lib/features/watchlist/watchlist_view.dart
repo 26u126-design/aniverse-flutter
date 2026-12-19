@@ -1,35 +1,26 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import '../models/models.dart';
+import '../../core/theme.dart';
+import '../../data/models.dart';
+import '../../state/app_store.dart';
 
-class WatchlistScreen extends StatefulWidget {
-  final List<AnimeItem> watchlist;
-  final ValueChanged<AnimeItem> onOpenAnime;
-  final ValueChanged<AnimeItem> onRemove;
-  final void Function(AnimeItem anime, String category) onChangeCategory;
-  final String Function() onExportJson;
-
-  const WatchlistScreen({
-    super.key,
-    required this.watchlist,
-    required this.onOpenAnime,
-    required this.onRemove,
-    required this.onChangeCategory,
-    required this.onExportJson,
-  });
+class WatchlistView extends StatefulWidget {
+  final AppStore store;
+  const WatchlistView({super.key, required this.store});
 
   @override
-  State<WatchlistScreen> createState() => _WatchlistScreenState();
+  State<WatchlistView> createState() => _WatchlistViewState();
 }
 
-class _WatchlistScreenState extends State<WatchlistScreen> {
+class _WatchlistViewState extends State<WatchlistView> {
   String _category = 'all';
 
   @override
   Widget build(BuildContext context) {
+    final store = widget.store;
     final filtered = _category == 'all'
-        ? widget.watchlist
-        : widget.watchlist.where((a) => a.listCategory == _category).toList();
+        ? store.watchlist
+        : store.watchlist.where((a) => a.listCategory == _category).toList();
 
     return ListView(
       padding: const EdgeInsets.all(24),
@@ -37,12 +28,11 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text('My Watchlist (${widget.watchlist.length})',
+            Text('My Watchlist (${store.watchlist.length})',
                 style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800)),
             OutlinedButton.icon(
               onPressed: () {
-                final jsonText = widget.onExportJson();
-                Clipboard.setData(ClipboardData(text: jsonText));
+                Clipboard.setData(ClipboardData(text: store.storage.exportWatchlistJson(store.watchlist)));
                 ScaffoldMessenger.of(context).showSnackBar(
                   const SnackBar(content: Text('Watchlist JSON copied to clipboard!')),
                 );
@@ -86,12 +76,15 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
                             .map((c) => DropdownMenuItem(value: c['id'], child: Text(c['label']!)))
                             .toList(),
                         onChanged: (v) {
-                          if (v != null) widget.onChangeCategory(a, v);
+                          if (v != null) store.updateWatchlistCategory(a, v);
                         },
                       ),
                       const SizedBox(width: 8),
-                      TextButton(onPressed: () => widget.onOpenAnime(a), child: const Text('Watch')),
-                      IconButton(onPressed: () => widget.onRemove(a), icon: const Icon(Icons.delete_outline_rounded)),
+                      TextButton(onPressed: () => store.openWatchRoom(a), child: const Text('Watch')),
+                      IconButton(
+                        onPressed: () => store.toggleWatchlist(a),
+                        icon: const Icon(Icons.delete_outline_rounded),
+                      ),
                     ],
                   ),
                 ),

@@ -1,19 +1,20 @@
 import 'dart:io';
-import 'package:flutter/material.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
-import '../models/models.dart';
+import '../../core/theme.dart';
+import '../../data/models.dart';
 
-class MangaReaderScreen extends StatefulWidget {
+class MangaReaderView extends StatefulWidget {
   final MangaItem manga;
-  const MangaReaderScreen({super.key, required this.manga});
+  const MangaReaderView({super.key, required this.manga});
 
   @override
-  State<MangaReaderScreen> createState() => _MangaReaderScreenState();
+  State<MangaReaderView> createState() => _MangaReaderViewState();
 }
 
-class _MangaReaderScreenState extends State<MangaReaderScreen> {
-  String _mode = 'vertical'; // vertical | single | double
+class _MangaReaderViewState extends State<MangaReaderView> {
+  String _mode = 'vertical';
   bool _rtl = true;
   double _zoom = 1.0;
   int _chapter = 1;
@@ -50,37 +51,6 @@ class _MangaReaderScreenState extends State<MangaReaderScreen> {
     if (uri != null) await launchUrl(uri, mode: LaunchMode.externalApplication);
   }
 
-  Widget _buildPreviewCard(int idx) {
-    return Container(
-      width: 680 * _zoom,
-      height: 460 * _zoom,
-      margin: const EdgeInsets.all(8),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.white24, width: 2),
-        gradient: const LinearGradient(
-          colors: [Color(0xFF312E81), Color(0xFF0F172A)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-      ),
-      child: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(widget.manga.title, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
-            const SizedBox(height: 8),
-            Text('Chapter $_chapter · Page ${idx + 1} / 4 · ${_mode.toUpperCase()} · ${_rtl ? 'RTL' : 'LTR'}',
-                style: const TextStyle(color: AppColors.cyan)),
-            const SizedBox(height: 14),
-            const Text('Use "Load Manga Folder" to read local JPG / PNG / WebP pages ad-free',
-                style: TextStyle(color: AppColors.textMuted)),
-          ],
-        ),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final total = _localImages.isNotEmpty ? _localImages.length : 4;
@@ -92,7 +62,38 @@ class _MangaReaderScreenState extends State<MangaReaderScreen> {
           child: Image.file(File(_localImages[idx]), width: 680 * _zoom, fit: BoxFit.contain),
         );
       }
-      return _buildPreviewCard(idx);
+      return Container(
+        width: 680 * _zoom,
+        height: 460 * _zoom,
+        margin: const EdgeInsets.all(8),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: Colors.white24, width: 2),
+          gradient: const LinearGradient(
+            colors: [Color(0xFF312E81), Color(0xFF0F172A)],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+          ),
+        ),
+        child: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(widget.manga.title, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
+              const SizedBox(height: 8),
+              Text(
+                'Chapter $_chapter · Page ${idx + 1} / 4 · ${_mode.toUpperCase()} · ${_rtl ? 'RTL' : 'LTR'}',
+                style: const TextStyle(color: AppColors.cyan),
+              ),
+              const SizedBox(height: 14),
+              const Text(
+                'Use "Load Manga Folder" to read local JPG / PNG / WebP pages ad-free',
+                style: TextStyle(color: AppColors.textMuted),
+              ),
+            ],
+          ),
+        ),
+      );
     }
 
     return Scaffold(
@@ -108,12 +109,10 @@ class _MangaReaderScreenState extends State<MangaReaderScreen> {
           IconButton(
             onPressed: _chapter > 1 ? () => setState(() => _chapter--) : null,
             icon: const Icon(Icons.chevron_left_rounded),
-            tooltip: 'Previous Chapter',
           ),
           IconButton(
             onPressed: () => setState(() => _chapter++),
             icon: const Icon(Icons.chevron_right_rounded),
-            tooltip: 'Next Chapter',
           ),
         ],
       ),

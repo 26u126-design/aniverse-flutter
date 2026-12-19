@@ -1,8 +1,9 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
-import '../models/models.dart';
+import '../core/result.dart';
+import 'models.dart';
 
-class AniListService {
+class AniListRepository {
   static const _endpoint = 'https://graphql.anilist.co';
 
   static const _animeFields = '''
@@ -181,8 +182,8 @@ class AniListService {
     ),
   ];
 
-  static Future<Map<String, dynamic>?> _post(String query, Map<String, dynamic> variables) async {
-    try {
+  Future<Map<String, dynamic>> _post(String query, Map<String, dynamic> variables) {
+    return withRetry(() async {
       final res = await http
           .post(
             Uri.parse(_endpoint),
@@ -190,32 +191,28 @@ class AniListService {
             body: jsonEncode({'query': query, 'variables': variables}),
           )
           .timeout(const Duration(seconds: 6));
-      if (res.statusCode == 200) {
-        final decoded = jsonDecode(res.body) as Map<String, dynamic>;
-        return decoded['data'] as Map<String, dynamic>?;
+      if (res.statusCode != 200) {
+        throw Exception('AniList HTTP ${res.statusCode}');
       }
-    } catch (_) {
-      // Fallback handled by caller
-    }
-    return null;
+      final decoded = jsonDecode(res.body) as Map<String, dynamic>;
+      return (decoded['data'] as Map<String, dynamic>?) ?? <String, dynamic>{};
+    });
   }
 
-  static AnimeItem _mapAnime(Map<String, dynamic> m) {
+  AnimeItem _mapAnime(Map<String, dynamic> m) {
     final titleObj = m['title'] as Map<String, dynamic>? ?? {};
     final coverObj = m['coverImage'] as Map<String, dynamic>? ?? {};
     final trailerObj = m['trailer'] as Map<String, dynamic>?;
     final trailerUrl = (trailerObj?['site'] == 'youtube' && trailerObj?['id'] != null)
         ? 'https://www.youtube.com/watch?v=${trailerObj!['id']}'
         : '';
-    final links = ((m['externalLinks'] as List?) ?? [])
-        .where((l) => (l as Map<String, dynamic>)['type'] == 'STREAMING')
-        .map((l) {
-          final map = l as Map<String, dynamic>;
-          return StreamingLink(
-            name: (map['site'] ?? 'Official').toString(),
-            url: (map['url'] ?? '').toString(),
-          );
-        })
+    final links = ((m['externalLinks'] as List<dynamic>?) ?? [])
+        .whereType<Map<String, dynamic>>()
+        .where((l) => l['type'] == 'STREAMING')
+        .map((l) => StreamingLink(
+              name: (l['site'] ?? 'Official').toString(),
+              url: (l['url'] ?? '').toString(),
+            ))
         .toList();
 
     return AnimeItem(
@@ -229,8 +226,11 @@ class AniListService {
       status: m['status'] == 'RELEASING' ? 'Currently Airing' : 'Finished Airing',
       year: (m['seasonYear'] ?? '').toString(),
       synopsis: (m['description'] ?? '').toString().replaceAll(RegExp(r'<[^>]+>'), ''),
-      genres: ((m['genres'] as List?) ?? []).map((e) => e.toString()).toList(),
-      studios: (((m['studios'] as Map?)?['nodes'] as List?) ?? []).map((s) => s['name'].toString()).toList(),
+      genres: ((m['genres'] as List<dynamic>?) ?? []).map((e) => e.toString()).toList(),
+      studios: (((m['studios'] as Map<String, dynamic>?)?['nodes'] as List<dynamic>?) ?? [])
+          .whereType<Map<String, dynamic>>()
+          .map((s) => s['name'].toString())
+          .toList(),
       imageUrl: (coverObj['extraLarge'] ?? coverObj['large'] ?? '').toString(),
       bannerUrl: (m['bannerImage'] ?? '').toString(),
       trailerUrl: trailerUrl,
@@ -238,27 +238,39 @@ class AniListService {
     );
   }
 
-  static Future<List<AnimeItem>> fetchTrendingAnime({int perPage = 12}) async {
-    final data = await _post(
-      'query (\$p: Int) { Page(page: 1, perPage: \$p) { media(type: ANIME, sort: TRENDING_DESC, isAdult: false) { $_animeFields } } }',
-      {'p': perPage},
-    );
-    final list = (data?['Page']?['media'] as List?) ?? [];
-    if (list.isEmpty) return fallbackAnime;
-    return list.map((e) => _mapAnime(e as Map<String, dynamic>)).toList();
+  Future<ApiResult<List<AnimeItem>>> fetchTrendingAnime({int perPage = 12}) async {
+    try {
+      final data = await _post(
+        'query (\$p: Int) { Page(page: 1, perPage: \$p) { media(type: ANIME, sort: TRENDING_DESC, isAdult: false) { $_animeFields } } }',
+        {'p': perPage},
+      );
+      final list = ((data['Page'] as Map<String, dynamic>?)?['media'] as List<dynamic>?) ?? [];
+      if (list.isNotEmpty) {
+        return ApiSuccess(list.whereType<Map<String, dynamic>>().map(_mapAnime).toList());
+      }
+      return const ApiSuccess(fallbackAnime, fromFallback: true);
+    } catch (e) {
+      return ApiFailure('AniList unavailable ($e) — showing offline catalog.', fallback: fallbackAnime);
+    }
   }
 
-  static Future<List<AnimeItem>> fetchPopularAnime({int perPage = 12}) async {
-    final data = await _post(
-      'query (\$p: Int) { Page(page: 1, perPage: \$p) { media(type: ANIME, sort: POPULARITY_DESC, isAdult: false) { $_animeFields } } }',
-      {'p': perPage},
-    );
-    final list = (data?['Page']?['media'] as List?) ?? [];
-    if (list.isEmpty) return fallbackAnime.reversed.toList();
-    return list.map((e) => _mapAnime(e as Map<String, dynamic>)).toList();
+  Future<ApiResult<List<AnimeItem>>> fetchPopularAnime({int perPage = 12}) async {
+    try {
+      final data = await _post(
+        'query (\$p: Int) { Page(page: 1, perPage: \$p) { media(type: ANIME, sort: POPULARITY_DESC, isAdult: false) { $_animeFields } } }',
+        {'p': perPage},
+      );
+      final list = ((data['Page'] as Map<String, dynamic>?)?['media'] as List<dynamic>?) ?? [];
+      if (list.isNotEmpty) {
+        return ApiSuccess(list.whereType<Map<String, dynamic>>().map(_mapAnime).toList());
+      }
+      return ApiSuccess(fallbackAnime.reversed.toList(), fromFallback: true);
+    } catch (e) {
+      return ApiFailure('AniList unavailable ($e)', fallback: fallbackAnime.reversed.toList());
+    }
   }
 
-  static Future<List<AnimeItem>> searchAnime({
+  Future<ApiResult<List<AnimeItem>>> searchAnime({
     String query = '',
     String? genre,
     String? format,
@@ -270,61 +282,67 @@ class AniListService {
     if (genre != null && genre.isNotEmpty) vars['genre'] = genre;
     if (format != null && format.isNotEmpty) vars['format'] = format;
 
-    final data = await _post(
-      '''query (\$p: Int, \$search: String, \$genre: String, \$format: MediaFormat, \$sort: [MediaSort]) {
-        Page(page: 1, perPage: \$p) {
-          media(type: ANIME, isAdult: false, search: \$search, genre: \$genre, format: \$format, sort: \$sort) {
-            $_animeFields
+    try {
+      final data = await _post(
+        '''query (\$p: Int, \$search: String, \$genre: String, \$format: MediaFormat, \$sort: [MediaSort]) {
+          Page(page: 1, perPage: \$p) {
+            media(type: ANIME, isAdult: false, search: \$search, genre: \$genre, format: \$format, sort: \$sort) {
+              $_animeFields
+            }
           }
-        }
-      }''',
-      vars,
-    );
-    final list = (data?['Page']?['media'] as List?) ?? [];
-    if (list.isEmpty) {
-      return [...openLicenseLibrary, ...fallbackAnime]
+        }''',
+        vars,
+      );
+      final list = ((data['Page'] as Map<String, dynamic>?)?['media'] as List<dynamic>?) ?? [];
+      return ApiSuccess(list.whereType<Map<String, dynamic>>().map(_mapAnime).toList());
+    } catch (e) {
+      final local = [...openLicenseLibrary, ...fallbackAnime]
           .where((a) => query.isEmpty || a.title.toLowerCase().contains(query.toLowerCase()))
           .toList();
+      return ApiFailure('Search fallback ($e)', fallback: local);
     }
-    return list.map((e) => _mapAnime(e as Map<String, dynamic>)).toList();
   }
 
-  static Future<List<MangaItem>> fetchManga({String search = '', int perPage = 16}) async {
+  Future<ApiResult<List<MangaItem>>> fetchManga({String search = '', int perPage = 16}) async {
     final vars = <String, dynamic>{
       'p': perPage,
       'sort': [search.trim().isNotEmpty ? 'POPULARITY_DESC' : 'TRENDING_DESC'],
     };
     if (search.trim().isNotEmpty) vars['search'] = search.trim();
 
-    final data = await _post(
-      '''query (\$p: Int, \$search: String, \$sort: [MediaSort]) {
-        Page(page: 1, perPage: \$p) {
-          media(type: MANGA, isAdult: false, search: \$search, sort: \$sort) {
-            $_mangaFields
+    try {
+      final data = await _post(
+        '''query (\$p: Int, \$search: String, \$sort: [MediaSort]) {
+          Page(page: 1, perPage: \$p) {
+            media(type: MANGA, isAdult: false, search: \$search, sort: \$sort) {
+              $_mangaFields
+            }
           }
-        }
-      }''',
-      vars,
-    );
-    final list = (data?['Page']?['media'] as List?) ?? [];
-    if (list.isEmpty) return fallbackManga;
-    return list.map((e) {
-      final m = e as Map<String, dynamic>;
-      final t = m['title'] as Map<String, dynamic>? ?? {};
-      final c = m['coverImage'] as Map<String, dynamic>? ?? {};
-      return MangaItem(
-        malId: (m['idMal'] as num?)?.toInt() ?? (m['id'] as num?)?.toInt() ?? 0,
-        title: (t['english'] ?? t['romaji'] ?? t['native'] ?? 'Untitled').toString(),
-        titleJapanese: (t['native'] ?? '').toString(),
-        format: (m['format'] ?? 'MANGA').toString(),
-        chapters: (m['chapters'] as num?)?.toInt(),
-        volumes: (m['volumes'] as num?)?.toInt(),
-        score: m['averageScore'] != null ? (m['averageScore'] as num).toDouble() / 10.0 : null,
-        status: (m['status'] ?? 'RELEASING').toString(),
-        synopsis: (m['description'] ?? '').toString().replaceAll(RegExp(r'<[^>]+>'), ''),
-        genres: ((m['genres'] as List?) ?? []).map((g) => g.toString()).toList(),
-        imageUrl: (c['extraLarge'] ?? c['large'] ?? '').toString(),
+        }''',
+        vars,
       );
-    }).toList();
+      final list = ((data['Page'] as Map<String, dynamic>?)?['media'] as List<dynamic>?) ?? [];
+      final mapped = list.whereType<Map<String, dynamic>>().map((m) {
+        final t = m['title'] as Map<String, dynamic>? ?? {};
+        final c = m['coverImage'] as Map<String, dynamic>? ?? {};
+        return MangaItem(
+          malId: (m['idMal'] as num?)?.toInt() ?? (m['id'] as num?)?.toInt() ?? 0,
+          title: (t['english'] ?? t['romaji'] ?? t['native'] ?? 'Untitled').toString(),
+          titleJapanese: (t['native'] ?? '').toString(),
+          format: (m['format'] ?? 'MANGA').toString(),
+          chapters: (m['chapters'] as num?)?.toInt(),
+          volumes: (m['volumes'] as num?)?.toInt(),
+          score: m['averageScore'] != null ? (m['averageScore'] as num).toDouble() / 10.0 : null,
+          status: (m['status'] ?? 'RELEASING').toString(),
+          synopsis: (m['description'] ?? '').toString().replaceAll(RegExp(r'<[^>]+>'), ''),
+          genres: ((m['genres'] as List<dynamic>?) ?? []).map((g) => g.toString()).toList(),
+          imageUrl: (c['extraLarge'] ?? c['large'] ?? '').toString(),
+        );
+      }).toList();
+      if (mapped.isNotEmpty || search.trim().isNotEmpty) return ApiSuccess(mapped);
+      return const ApiSuccess(fallbackManga, fromFallback: true);
+    } catch (e) {
+      return ApiFailure('Manga API unavailable ($e)', fallback: fallbackManga);
+    }
   }
 }

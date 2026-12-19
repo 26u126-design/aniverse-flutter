@@ -1,22 +1,26 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
-import '../models/models.dart';
+import '../core/result.dart';
+import 'models.dart';
 
-class AniSkipService {
-  static Future<SkipTimes> fetchSkipTimes(int malId, int episodeNumber) async {
+class AniSkipRepository {
+  Future<SkipTimes> fetchSkipTimes(int malId, int episodeNumber) async {
     if (malId <= 0 || malId >= 900000) {
       return const SkipTimes(source: 'default', opStart: 0, opEnd: 45);
     }
     try {
-      final uri = Uri.parse(
-        'https://api.aniskip.com/v2/skip-times/$malId/$episodeNumber?types=op&types=ed&episodeLength=0',
-      );
-      final res = await http.get(uri).timeout(const Duration(seconds: 4));
-      if (res.statusCode == 200) {
+      return await withRetry(() async {
+        final uri = Uri.parse(
+          'https://api.aniskip.com/v2/skip-times/$malId/$episodeNumber?types=op&types=ed&episodeLength=0',
+        );
+        final res = await http.get(uri).timeout(const Duration(seconds: 4));
+        if (res.statusCode != 200) {
+          throw Exception('AniSkip HTTP ${res.statusCode}');
+        }
         final data = jsonDecode(res.body) as Map<String, dynamic>;
         if (data['found'] == true && data['results'] is List) {
           double? opStart, opEnd, edStart, edEnd;
-          for (final item in data['results'] as List) {
+          for (final item in (data['results'] as List<dynamic>).whereType<Map<String, dynamic>>()) {
             final type = item['skipType']?.toString();
             final interval = item['interval'] as Map<String, dynamic>?;
             if (interval == null) continue;
@@ -36,10 +40,10 @@ class AniSkipService {
             edEnd: edEnd,
           );
         }
-      }
+        return const SkipTimes(source: 'manual', opStart: 0, opEnd: 85);
+      });
     } catch (_) {
-      // Graceful fallback
+      return const SkipTimes(source: 'manual', opStart: 0, opEnd: 85);
     }
-    return const SkipTimes(source: 'manual', opStart: 0, opEnd: 85);
   }
 }

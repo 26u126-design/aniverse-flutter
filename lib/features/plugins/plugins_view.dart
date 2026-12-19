@@ -1,11 +1,10 @@
 import 'package:flutter/material.dart';
-import '../models/models.dart';
+import '../../data/models.dart';
+import '../../state/app_store.dart';
 
-class PluginsScreen extends StatelessWidget {
-  final List<SourcePlugin> plugins;
-  final ValueChanged<List<SourcePlugin>> onChanged;
-
-  const PluginsScreen({super.key, required this.plugins, required this.onChanged});
+class PluginsView extends StatelessWidget {
+  final AppStore store;
+  const PluginsView({super.key, required this.store});
 
   void _showAddPlugin(BuildContext context) {
     final nameCtrl = TextEditingController();
@@ -18,6 +17,7 @@ class PluginsScreen extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'Plugin Name')),
+            const SizedBox(height: 10),
             TextField(
               controller: urlCtrl,
               decoration: const InputDecoration(labelText: 'URL Template (use {title})'),
@@ -29,7 +29,7 @@ class PluginsScreen extends StatelessWidget {
           FilledButton(
             onPressed: () {
               if (nameCtrl.text.isNotEmpty && urlCtrl.text.isNotEmpty) {
-                onChanged([
+                store.updatePlugins([
                   SourcePlugin(
                     id: 'custom-${DateTime.now().millisecondsSinceEpoch}',
                     name: nameCtrl.text.trim(),
@@ -38,7 +38,7 @@ class PluginsScreen extends StatelessWidget {
                     urlTemplate: urlCtrl.text.trim(),
                     languages: const ['en', 'ja'],
                   ),
-                  ...plugins,
+                  ...store.plugins,
                 ]);
               }
               Navigator.pop(context);
@@ -67,15 +67,15 @@ class PluginsScreen extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 16),
-        ...plugins.map((p) => Card(
+        ...store.plugins.map((p) => Card(
               margin: const EdgeInsets.only(bottom: 10),
               child: SwitchListTile(
                 title: Text(p.name, style: const TextStyle(fontWeight: FontWeight.w700)),
                 subtitle: Text('${p.type} — ${p.description}'),
                 value: p.enabled,
                 onChanged: (val) {
-                  final next = plugins.map((x) => x.id == p.id ? x.copyWith(enabled: val) : x).toList();
-                  onChanged(next);
+                  final next = store.plugins.map((x) => x.id == p.id ? x.copyWith(enabled: val) : x).toList();
+                  store.updatePlugins(next);
                 },
               ),
             )),

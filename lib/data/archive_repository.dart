@@ -1,8 +1,9 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
-import '../models/models.dart';
+import '../core/result.dart';
+import 'models.dart';
 
-class ArchiveService {
+class ArchiveRepository {
   static const List<StreamingLink> officialYouTubeChannels = [
     StreamingLink(
       name: 'Muse India (Hindi / Eng Sub)',
@@ -36,20 +37,26 @@ class ArchiveService {
     ),
   ];
 
-  static Future<List<AnimeItem>> searchAnimation(String query) async {
+  Future<ApiResult<List<AnimeItem>>> searchAnimation(String query) async {
     try {
-      final q = Uri.encodeComponent('mediatype:movies AND (${query.isEmpty ? 'classic anime' : query}) AND format:MPEG4');
-      final uri = Uri.parse(
-        'https://archive.org/advancedsearch.php?q=$q&fl[]=identifier&fl[]=title&fl[]=year&fl[]=description&rows=12&page=1&output=json&sort[]=downloads+desc',
-      );
-      final res = await http.get(uri).timeout(const Duration(seconds: 6));
-      if (res.statusCode == 200) {
+      final items = await withRetry(() async {
+        final q = Uri.encodeComponent(
+          'mediatype:movies AND (${query.isEmpty ? 'classic anime' : query}) AND format:MPEG4',
+        );
+        final uri = Uri.parse(
+          'https://archive.org/advancedsearch.php?q=$q&fl[]=identifier&fl[]=title&fl[]=year&fl[]=description&rows=12&page=1&output=json&sort[]=downloads+desc',
+        );
+        final res = await http.get(uri).timeout(const Duration(seconds: 6));
+        if (res.statusCode != 200) throw Exception('Archive HTTP ${res.statusCode}');
         final json = jsonDecode(res.body) as Map<String, dynamic>;
-        final docs = (json['response']?['docs'] as List?) ?? [];
+        final docs = ((json['response'] as Map<String, dynamic>?)?['docs'] as List<dynamic>?) ?? [];
         return List.generate(docs.length, (i) {
           final d = docs[i] as Map<String, dynamic>;
           final id = d['identifier']?.toString() ?? '';
-          final title = d['title'] is List ? d['title'][0].toString() : (d['title']?.toString() ?? id);
+          final rawTitle = d['title'];
+          final title = rawTitle is List && rawTitle.isNotEmpty
+              ? rawTitle.first.toString()
+              : (rawTitle?.toString() ?? id);
           return AnimeItem(
             malId: 950000 + i,
             archiveId: id,
@@ -64,22 +71,23 @@ class ArchiveService {
             license: 'Internet Archive Public Collection',
           );
         });
-      }
-    } catch (_) {
-      // ignore
+      });
+      return ApiSuccess(items);
+    } catch (e) {
+      return ApiFailure('Could not reach Internet Archive ($e)', fallback: const []);
     }
-    return const [];
   }
 
-  static Future<List<EpisodeItem>> fetchMp4Episodes(String identifier) async {
+  Future<List<EpisodeItem>> fetchMp4Episodes(String identifier) async {
     try {
       final res = await http
           .get(Uri.parse('https://archive.org/metadata/${Uri.encodeComponent(identifier)}'))
           .timeout(const Duration(seconds: 6));
       if (res.statusCode == 200) {
         final json = jsonDecode(res.body) as Map<String, dynamic>;
-        final files = ((json['files'] as List?) ?? [])
-            .where((f) => (f['name']?.toString().toLowerCase().endsWith('.mp4') ?? false))
+        final files = ((json['files'] as List<dynamic>?) ?? [])
+            .whereType<Map<String, dynamic>>()
+            .where((f) => f['name']?.toString().toLowerCase().endsWith('.mp4') ?? false)
             .toList();
         return List.generate(files.length, (i) {
           final name = files[i]['name'].toString();

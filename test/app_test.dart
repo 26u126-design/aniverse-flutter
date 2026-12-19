@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:aniverse_desktop/models/models.dart';
-import 'package:aniverse_desktop/services/i18n.dart';
+import 'package:aniverse_desktop/core/i18n.dart';
+import 'package:aniverse_desktop/core/result.dart';
+import 'package:aniverse_desktop/data/models.dart';
 
 void main() {
   test('AnimeItem serializes and deserializes cleanly', () {
@@ -36,5 +37,16 @@ void main() {
     expect(AppStrings.t('ja', 'home'), 'ホーム');
     expect(AppStrings.t('hi', 'watch'), 'वॉच रूम');
     expect(AppStrings.t('unknown', 'home'), 'Home');
+  });
+
+  test('withRetry succeeds after transient failure', () async {
+    var attempts = 0;
+    final val = await withRetry(() async {
+      attempts++;
+      if (attempts < 2) throw Exception('transient');
+      return 42;
+    }, initialDelay: const Duration(milliseconds: 10));
+    expect(val, 42);
+    expect(attempts, 2);
   });
 }

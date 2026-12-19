@@ -1,22 +1,23 @@
 import 'package:flutter/material.dart';
-import '../models/models.dart';
-import '../services/anilist_service.dart';
+import '../../core/theme.dart';
+import '../../data/anilist_repository.dart';
+import '../../state/app_store.dart';
 
-class ScheduleScreen extends StatefulWidget {
-  final ValueChanged<AnimeItem> onOpenAnime;
-  const ScheduleScreen({super.key, required this.onOpenAnime});
+class ScheduleView extends StatefulWidget {
+  final AppStore store;
+  const ScheduleView({super.key, required this.store});
 
   @override
-  State<ScheduleScreen> createState() => _ScheduleScreenState();
+  State<ScheduleView> createState() => _ScheduleViewState();
 }
 
-class _ScheduleScreenState extends State<ScheduleScreen> {
+class _ScheduleViewState extends State<ScheduleView> {
   static const _days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
   String _day = 'Sunday';
 
   @override
   Widget build(BuildContext context) {
-    final items = AniListService.fallbackAnime.where((a) => a.airingDay == _day).toList();
+    final items = AniListRepository.fallbackAnime.where((a) => a.airingDay == _day).toList();
     return ListView(
       padding: const EdgeInsets.all(24),
       children: [
@@ -45,7 +46,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                   title: Text(a.title, style: const TextStyle(fontWeight: FontWeight.w700)),
                   subtitle: Text('${a.type} · ${a.genres.join(', ')}'),
                   trailing: FilledButton.tonal(
-                    onPressed: () => widget.onOpenAnime(a),
+                    onPressed: () => widget.store.openWatchRoom(a),
                     child: const Text('Watch'),
                   ),
                 ),

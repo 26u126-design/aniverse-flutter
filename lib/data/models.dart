@@ -1,4 +1,14 @@
-import 'package:flutter/material.dart';
+class StreamingLink {
+  final String name;
+  final String url;
+  final String badge;
+
+  const StreamingLink({
+    required this.name,
+    required this.url,
+    this.badge = 'Official',
+  });
+}
 
 class AnimeItem {
   final int malId;
@@ -128,14 +138,6 @@ class AnimeItem {
         airingDay: json['airingDay'] as String? ?? 'Saturday',
         listCategory: json['listCategory'] as String? ?? 'watching',
       );
-}
-
-class StreamingLink {
-  final String name;
-  final String url;
-  final String badge;
-
-  const StreamingLink({required this.name, required this.url, this.badge = 'Official'});
 }
 
 class MangaItem {
@@ -291,52 +293,6 @@ class DownloadItem {
       );
 }
 
-class AppColors {
-  static const bg = Color(0xFF08080F);
-  static const surface = Color(0xFF11111D);
-  static const card = Color(0xFF151525);
-  static const primary = Color(0xFF8B5CF6);
-  static const pink = Color(0xFFEC4899);
-  static const cyan = Color(0xFF06B6D4);
-  static const success = Color(0xFF10B981);
-  static const textMuted = Color(0xFF9AA0B8);
-}
-
-const List<Map<String, String>> kSupportedLanguages = [
-  {'code': 'en', 'label': 'English', 'native': 'English'},
-  {'code': 'ja', 'label': 'Japanese', 'native': '日本語'},
-  {'code': 'hi', 'label': 'Hindi', 'native': 'हिन्दी'},
-  {'code': 'ta', 'label': 'Tamil', 'native': 'தமிழ்'},
-  {'code': 'te', 'label': 'Telugu', 'native': 'తెలుగు'},
-  {'code': 'es', 'label': 'Spanish', 'native': 'Español'},
-  {'code': 'fr', 'label': 'French', 'native': 'Français'},
-  {'code': 'de', 'label': 'German', 'native': 'Deutsch'},
-  {'code': 'ko', 'label': 'Korean', 'native': '한국어'},
-  {'code': 'zh', 'label': 'Chinese', 'native': '中文'},
-  {'code': 'pt', 'label': 'Portuguese', 'native': 'Português'},
-  {'code': 'ar', 'label': 'Arabic', 'native': 'العربية'},
-];
-
-const List<String> kAllGenres = [
-  'Action',
-  'Adventure',
-  'Comedy',
-  'Drama',
-  'Fantasy',
-  'Horror',
-  'Mystery',
-  'Romance',
-  'Sci-Fi',
-  'Slice of Life',
-  'Sports',
-  'Supernatural',
-  'Suspense',
-  'Mecha',
-  'Music',
-  'Psychological',
-  'Historical',
-];
-
 class HistoryEntry {
   final AnimeItem anime;
   final int lastEpisode;
@@ -388,6 +344,26 @@ class WatchNote {
         createdAt: json['createdAt'] as String? ?? '',
       );
 }
+
+const List<String> kAllGenres = [
+  'Action',
+  'Adventure',
+  'Comedy',
+  'Drama',
+  'Fantasy',
+  'Horror',
+  'Mystery',
+  'Romance',
+  'Sci-Fi',
+  'Slice of Life',
+  'Sports',
+  'Supernatural',
+  'Suspense',
+  'Mecha',
+  'Music',
+  'Psychological',
+  'Historical',
+];
 
 const List<Map<String, String>> kWatchlistCategories = [
   {'id': 'all', 'label': 'All Saved'},

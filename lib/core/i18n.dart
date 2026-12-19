@@ -1,4 +1,19 @@
 class AppStrings {
+  static const List<Map<String, String>> languages = [
+    {'code': 'en', 'label': 'English', 'native': 'English'},
+    {'code': 'ja', 'label': 'Japanese', 'native': '日本語'},
+    {'code': 'hi', 'label': 'Hindi', 'native': 'हिन्दी'},
+    {'code': 'ta', 'label': 'Tamil', 'native': 'தமிழ்'},
+    {'code': 'te', 'label': 'Telugu', 'native': 'తెలుగు'},
+    {'code': 'es', 'label': 'Spanish', 'native': 'Español'},
+    {'code': 'fr', 'label': 'French', 'native': 'Français'},
+    {'code': 'de', 'label': 'German', 'native': 'Deutsch'},
+    {'code': 'ko', 'label': 'Korean', 'native': '한국어'},
+    {'code': 'zh', 'label': 'Chinese', 'native': '中文'},
+    {'code': 'pt', 'label': 'Portuguese', 'native': 'Português'},
+    {'code': 'ar', 'label': 'Arabic', 'native': 'العربية'},
+  ];
+
   static const Map<String, Map<String, String>> _strings = {
     'en': {
       'home': 'Home',
@@ -110,5 +125,12 @@ class AppStrings {
   static String t(String langCode, String key) {
     final map = _strings[langCode] ?? _strings['en']!;
     return map[key] ?? _strings['en']![key] ?? key;
+  }
+
+  static String languageLabel(String code) {
+    return languages.firstWhere(
+      (l) => l['code'] == code,
+      orElse: () => {'label': 'English'},
+    )['label']!;
   }
 }

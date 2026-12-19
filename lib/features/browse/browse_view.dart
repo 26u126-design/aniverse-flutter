@@ -1,16 +1,19 @@
 import 'package:flutter/material.dart';
-import '../models/models.dart';
-import '../services/anilist_service.dart';
+import '../../core/result.dart';
+import '../../data/anilist_repository.dart';
+import '../../data/models.dart';
+import '../../state/app_store.dart';
+import '../../widgets/anime_card.dart';
 
-class BrowseScreen extends StatefulWidget {
-  final ValueChanged<AnimeItem> onOpenAnime;
-  const BrowseScreen({super.key, required this.onOpenAnime});
+class BrowseView extends StatefulWidget {
+  final AppStore store;
+  const BrowseView({super.key, required this.store});
 
   @override
-  State<BrowseScreen> createState() => _BrowseScreenState();
+  State<BrowseView> createState() => _BrowseViewState();
 }
 
-class _BrowseScreenState extends State<BrowseScreen> {
+class _BrowseViewState extends State<BrowseView> {
   final _searchCtrl = TextEditingController();
   String? _selectedGenre;
   String? _selectedFormat;
@@ -26,7 +29,7 @@ class _BrowseScreenState extends State<BrowseScreen> {
 
   Future<void> _load() async {
     setState(() => _loading = true);
-    final res = await AniListService.searchAnime(
+    final res = await widget.store.anilist.searchAnime(
       query: _searchCtrl.text,
       genre: _selectedGenre,
       format: _selectedFormat,
@@ -34,7 +37,10 @@ class _BrowseScreenState extends State<BrowseScreen> {
     );
     if (!mounted) return;
     setState(() {
-      _items = res;
+      _items = switch (res) {
+        ApiSuccess(:final data) => data,
+        ApiFailure(:final fallback) => fallback ?? AniListRepository.fallbackAnime,
+      };
       _loading = false;
     });
   }
@@ -56,12 +62,7 @@ class _BrowseScreenState extends State<BrowseScreen> {
               child: TextField(
                 controller: _searchCtrl,
                 onSubmitted: (_) => _load(),
-                decoration: const InputDecoration(
-                  hintText: 'Search anime...',
-                  prefixIcon: Icon(Icons.search),
-                  border: OutlineInputBorder(),
-                  isDense: true,
-                ),
+                decoration: const InputDecoration(hintText: 'Search anime...', prefixIcon: Icon(Icons.search)),
               ),
             ),
             DropdownButton<String?>(
@@ -124,33 +125,12 @@ class _BrowseScreenState extends State<BrowseScreen> {
             ),
             itemBuilder: (_, i) {
               final a = _items[i];
-              return InkWell(
-                onTap: () => widget.onOpenAnime(a),
-                borderRadius: BorderRadius.circular(14),
-                child: Container(
-                  decoration: BoxDecoration(
-                    color: AppColors.card,
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: const Color(0x14FFFFFF)),
-                  ),
-                  clipBehavior: Clip.antiAlias,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(
-                        child: a.imageUrl.isNotEmpty
-                            ? Image.network(a.imageUrl, width: double.infinity, fit: BoxFit.cover,
-                                errorBuilder: (_, __, ___) => const Center(child: Icon(Icons.play_arrow, size: 40)))
-                            : const Center(child: Icon(Icons.play_arrow, size: 40)),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.all(10),
-                        child: Text(a.title, maxLines: 1, overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
-                      ),
-                    ],
-                  ),
-                ),
+              return MediaPosterCard(
+                title: a.title,
+                imageUrl: a.imageUrl,
+                badge: a.type,
+                score: a.score,
+                onTap: () => widget.store.openWatchRoom(a),
               );
             },
           ),

@@ -1,45 +1,21 @@
 import 'dart:io';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
-import 'package:file_picker/file_picker.dart';
-import '../models/models.dart';
-import '../services/aniskip_service.dart';
-import '../services/archive_service.dart';
-import '../services/storage_service.dart';
+import '../../core/i18n.dart';
+import '../../core/theme.dart';
+import '../../data/models.dart';
+import '../../state/app_store.dart';
 
-class WatchRoomScreen extends StatefulWidget {
-  final AnimeItem? anime;
-  final StorageService storage;
-  final List<SourcePlugin> plugins;
-  final String langCode;
-  final String subDub;
-  final bool isInWatchlist;
-  final ValueChanged<AnimeItem> onToggleWatchlist;
-  final ValueChanged<DownloadItem> onAddDownload;
-  final ValueChanged<String> onChangeLang;
-  final ValueChanged<String> onChangeSubDub;
-  final void Function(AnimeItem anime, int episode)? onRecordHistory;
-
-  const WatchRoomScreen({
-    super.key,
-    required this.anime,
-    required this.storage,
-    required this.plugins,
-    required this.langCode,
-    required this.subDub,
-    required this.isInWatchlist,
-    required this.onToggleWatchlist,
-    required this.onAddDownload,
-    required this.onChangeLang,
-    required this.onChangeSubDub,
-    this.onRecordHistory,
-  });
+class WatchView extends StatefulWidget {
+  final AppStore store;
+  const WatchView({super.key, required this.store});
 
   @override
-  State<WatchRoomScreen> createState() => _WatchRoomScreenState();
+  State<WatchView> createState() => _WatchViewState();
 }
 
-class _WatchRoomScreenState extends State<WatchRoomScreen> {
+class _WatchViewState extends State<WatchView> {
   int _currentEp = 1;
   bool _autoNext = true;
   bool _theaterMode = false;
@@ -58,23 +34,20 @@ class _WatchRoomScreenState extends State<WatchRoomScreen> {
   }
 
   @override
-  void didUpdateWidget(covariant WatchRoomScreen oldWidget) {
+  void didUpdateWidget(covariant WatchView oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.anime?.malId != widget.anime?.malId) {
-      _currentEp = 1;
-      _initAnime();
-    }
+    _initAnime();
   }
 
   Future<void> _initAnime() async {
-    final anime = widget.anime;
+    final anime = widget.store.activeAnime;
     if (anime == null) return;
-    _watched = widget.storage.getWatchedEpisodes(anime.malId);
-    _notes = widget.storage.getNotes(anime.malId);
-    widget.onRecordHistory?.call(anime, _currentEp);
+    _watched = widget.store.storage.getWatchedEpisodes(anime.malId);
+    _notes = widget.store.storage.getNotes(anime.malId);
+    widget.store.recordHistory(anime, _currentEp);
 
     if (anime.isArchive && anime.archiveId != null) {
-      final eps = await ArchiveService.fetchMp4Episodes(anime.archiveId!);
+      final eps = await widget.store.archive.fetchMp4Episodes(anime.archiveId!);
       if (mounted && eps.isNotEmpty) {
         setState(() => _episodes = eps);
       }
@@ -85,24 +58,24 @@ class _WatchRoomScreenState extends State<WatchRoomScreen> {
       });
     }
 
-    final skip = await AniSkipService.fetchSkipTimes(anime.malId, _currentEp);
+    final skip = await widget.store.aniskip.fetchSkipTimes(anime.malId, _currentEp);
     if (mounted) setState(() => _skipTimes = skip);
   }
 
   Future<void> _selectEp(int ep) async {
-    final anime = widget.anime;
+    final anime = widget.store.activeAnime;
     if (anime == null) return;
     setState(() => _currentEp = ep);
-    widget.onRecordHistory?.call(anime, ep);
-    final skip = await AniSkipService.fetchSkipTimes(anime.malId, ep);
+    widget.store.recordHistory(anime, ep);
+    final skip = await widget.store.aniskip.fetchSkipTimes(anime.malId, ep);
     if (mounted) setState(() => _skipTimes = skip);
   }
 
   void _skipEndingNext() {
-    final anime = widget.anime;
+    final anime = widget.store.activeAnime;
     if (anime == null) return;
     _watched.add(_currentEp);
-    widget.storage.saveWatchedEpisodes(anime.malId, _watched);
+    widget.store.storage.saveWatchedEpisodes(anime.malId, _watched);
     if (_currentEp < _episodes.length) {
       _selectEp(_currentEp + 1);
       ScaffoldMessenger.of(context).showSnackBar(
@@ -154,7 +127,7 @@ class _WatchRoomScreenState extends State<WatchRoomScreen> {
   }
 
   void _addNote() {
-    final anime = widget.anime;
+    final anime = widget.store.activeAnime;
     final text = _noteCtrl.text.trim();
     if (anime == null || text.isEmpty) return;
     final note = WatchNote(
@@ -167,7 +140,7 @@ class _WatchRoomScreenState extends State<WatchRoomScreen> {
       _notes.insert(0, note);
       _noteCtrl.clear();
     });
-    widget.storage.saveNotes(anime.malId, _notes);
+    widget.store.storage.saveNotes(anime.malId, _notes);
   }
 
   Future<void> _launch(String url) async {
@@ -179,19 +152,20 @@ class _WatchRoomScreenState extends State<WatchRoomScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final anime = widget.anime;
+    final store = widget.store;
+    final anime = store.activeAnime;
     if (anime == null) {
       return const Center(
-        child: Text('Select any anime from Home, Free Streams, or All Genres to open the Watch Room.',
-            style: TextStyle(color: AppColors.textMuted)),
+        child: Text(
+          'Select any anime from Home, Free Streams, or All Genres to open the Watch Room.',
+          style: TextStyle(color: AppColors.textMuted),
+        ),
       );
     }
 
-    final langLabel = kSupportedLanguages.firstWhere(
-      (l) => l['code'] == widget.langCode,
-      orElse: () => {'label': 'English'},
-    )['label']!;
-    final enabledPlugins = widget.plugins.where((p) => p.enabled).toList();
+    final langLabel = AppStrings.languageLabel(store.lang);
+    final enabledPlugins = store.plugins.where((p) => p.enabled).toList();
+    final inList = store.isInWatchlist(anime.malId);
 
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -208,8 +182,10 @@ class _WatchRoomScreenState extends State<WatchRoomScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(anime.title, style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800)),
-                        Text('Episode $_currentEp · ${widget.subDub.toUpperCase()} · $langLabel · AniSkip: ${_skipTimes.source}',
-                            style: const TextStyle(color: AppColors.textMuted)),
+                        Text(
+                          'Episode $_currentEp · ${store.subDub.toUpperCase()} · $langLabel · AniSkip: ${_skipTimes.source}',
+                          style: const TextStyle(color: AppColors.textMuted),
+                        ),
                       ],
                     ),
                   ),
@@ -223,7 +199,7 @@ class _WatchRoomScreenState extends State<WatchRoomScreen> {
                       ),
                       OutlinedButton.icon(
                         onPressed: () {
-                          widget.onAddDownload(DownloadItem(
+                          store.addDownload(DownloadItem(
                             id: 'dl-${DateTime.now().millisecondsSinceEpoch}',
                             title: '${anime.title} — Ep $_currentEp',
                             url: anime.directUrl ?? 'https://myanimelist.net/anime/${anime.malId}',
@@ -238,16 +214,15 @@ class _WatchRoomScreenState extends State<WatchRoomScreen> {
                         label: const Text('Save / DL'),
                       ),
                       FilledButton.icon(
-                        onPressed: () => widget.onToggleWatchlist(anime),
-                        icon: Icon(widget.isInWatchlist ? Icons.check : Icons.add),
-                        label: Text(widget.isInWatchlist ? 'In Watchlist' : 'Watchlist'),
+                        onPressed: () => store.toggleWatchlist(anime),
+                        icon: Icon(inList ? Icons.check : Icons.add),
+                        label: Text(inList ? 'In Watchlist' : 'Watchlist'),
                       ),
                     ],
                   ),
                 ],
               ),
               const SizedBox(height: 16),
-              // Cinema Player Box
               Container(
                 height: 360,
                 decoration: BoxDecoration(
@@ -300,7 +275,6 @@ class _WatchRoomScreenState extends State<WatchRoomScreen> {
                 ),
               ),
               const SizedBox(height: 12),
-              // Controls Toolbar (SUB/DUB, Language, Skip Intro, Skip Ending -> Next)
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
@@ -311,23 +285,25 @@ class _WatchRoomScreenState extends State<WatchRoomScreen> {
                       ButtonSegment(value: 'sub', label: Text('SUB')),
                       ButtonSegment(value: 'dub', label: Text('DUB')),
                     ],
-                    selected: {widget.subDub},
-                    onSelectionChanged: (s) => widget.onChangeSubDub(s.first),
+                    selected: {store.subDub},
+                    onSelectionChanged: (s) => store.setSubDub(s.first),
                   ),
                   DropdownButton<String>(
-                    value: widget.langCode,
-                    items: kSupportedLanguages
+                    value: store.lang,
+                    items: AppStrings.languages
                         .map((l) => DropdownMenuItem(value: l['code'], child: Text(l['native']!)))
                         .toList(),
                     onChanged: (v) {
-                      if (v != null) widget.onChangeLang(v);
+                      if (v != null) store.setLanguage(v);
                     },
                   ),
                   ActionChip(
                     avatar: const Icon(Icons.fast_forward_rounded, size: 16),
                     label: Text('Skip Intro (${_skipTimes.opEnd?.toInt() ?? 85}s)'),
                     onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text('Skipped Intro to ${_skipTimes.opEnd?.toInt() ?? 85}s (${_skipTimes.source})')),
+                      SnackBar(
+                        content: Text('Skipped Intro to ${_skipTimes.opEnd?.toInt() ?? 85}s (${_skipTimes.source})'),
+                      ),
                     ),
                   ),
                   ActionChip(
@@ -343,11 +319,7 @@ class _WatchRoomScreenState extends State<WatchRoomScreen> {
                   Expanded(
                     child: TextField(
                       controller: _customUrlCtrl,
-                      decoration: const InputDecoration(
-                        hintText: 'Paste authorized MP4 / WebM / M3U8 / YouTube URL...',
-                        border: OutlineInputBorder(),
-                        isDense: true,
-                      ),
+                      decoration: const InputDecoration(hintText: 'Paste authorized MP4 / WebM / M3U8 / YouTube URL...'),
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -364,10 +336,10 @@ class _WatchRoomScreenState extends State<WatchRoomScreen> {
                 spacing: 10,
                 runSpacing: 10,
                 children: enabledPlugins.map((p) {
-                  final q = '${anime.title} episode $_currentEp ${widget.subDub} $langLabel';
+                  final q = '${anime.title} episode $_currentEp ${store.subDub} $langLabel';
                   return ActionChip(
                     avatar: const Icon(Icons.open_in_new_rounded, size: 16, color: AppColors.cyan),
-                    label: Text('${p.name} · ${widget.subDub.toUpperCase()}'),
+                    label: Text('${p.name} · ${store.subDub.toUpperCase()}'),
                     onPressed: () => _launch(p.resolveUrl(q)),
                   );
                 }).toList(),
@@ -381,11 +353,7 @@ class _WatchRoomScreenState extends State<WatchRoomScreen> {
                     child: TextField(
                       controller: _noteCtrl,
                       onSubmitted: (_) => _addNote(),
-                      decoration: const InputDecoration(
-                        hintText: 'Add a note for this episode...',
-                        border: OutlineInputBorder(),
-                        isDense: true,
-                      ),
+                      decoration: const InputDecoration(hintText: 'Add a note for this episode...'),
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -402,7 +370,7 @@ class _WatchRoomScreenState extends State<WatchRoomScreen> {
                         icon: const Icon(Icons.close, size: 16),
                         onPressed: () {
                           setState(() => _notes.removeWhere((x) => x.id == n.id));
-                          widget.storage.saveNotes(anime.malId, _notes);
+                          store.storage.saveNotes(anime.malId, _notes);
                         },
                       ),
                     ),
@@ -416,13 +384,12 @@ class _WatchRoomScreenState extends State<WatchRoomScreen> {
                     children: [
                       Text(anime.title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
                       const SizedBox(height: 6),
-                      Text(anime.synopsis.isEmpty ? 'No synopsis available.' : anime.synopsis,
-                          style: const TextStyle(color: AppColors.textMuted)),
-                      const SizedBox(height: 10),
-                      Wrap(
-                        spacing: 6,
-                        children: anime.genres.map((g) => Chip(label: Text(g))).toList(),
+                      Text(
+                        anime.synopsis.isEmpty ? 'No synopsis available.' : anime.synopsis,
+                        style: const TextStyle(color: AppColors.textMuted),
                       ),
+                      const SizedBox(height: 10),
+                      Wrap(spacing: 6, children: anime.genres.map((g) => Chip(label: Text(g))).toList()),
                     ],
                   ),
                 ),
@@ -430,7 +397,6 @@ class _WatchRoomScreenState extends State<WatchRoomScreen> {
             ],
           ),
         ),
-        // Episode Sidebar
         if (!_theaterMode)
           Container(
             width: 280,
@@ -452,11 +418,7 @@ class _WatchRoomScreenState extends State<WatchRoomScreen> {
                   ],
                 ),
                 TextField(
-                  decoration: const InputDecoration(
-                    hintText: 'Filter episode #...',
-                    isDense: true,
-                    border: OutlineInputBorder(),
-                  ),
+                  decoration: const InputDecoration(hintText: 'Filter episode #...'),
                   onChanged: (v) => setState(() => _epFilter = v.trim().toLowerCase()),
                 ),
                 const SizedBox(height: 8),
@@ -495,11 +457,15 @@ class _WatchRoomScreenState extends State<WatchRoomScreen> {
                         selected: isCurrent,
                         selectedTileColor: AppColors.primary.withValues(alpha: 0.2),
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                        leading: Text('EP ${ep.number}', style: const TextStyle(fontWeight: FontWeight.bold, color: AppColors.primary)),
+                        leading: Text('EP ${ep.number}',
+                            style: const TextStyle(fontWeight: FontWeight.bold, color: AppColors.primary)),
                         title: Text(ep.title, maxLines: 1, overflow: TextOverflow.ellipsis),
                         trailing: IconButton(
-                          icon: Icon(isWatched ? Icons.check_circle : Icons.circle_outlined,
-                              size: 18, color: isWatched ? AppColors.success : AppColors.textMuted),
+                          icon: Icon(
+                            isWatched ? Icons.check_circle : Icons.circle_outlined,
+                            size: 18,
+                            color: isWatched ? AppColors.success : AppColors.textMuted,
+                          ),
                           onPressed: () {
                             setState(() {
                               if (isWatched) {
@@ -508,7 +474,7 @@ class _WatchRoomScreenState extends State<WatchRoomScreen> {
                                 _watched.add(ep.number);
                               }
                             });
-                            widget.storage.saveWatchedEpisodes(anime.malId, _watched);
+                            store.storage.saveWatchedEpisodes(anime.malId, _watched);
                           },
                         ),
                         onTap: () => _selectEp(ep.number),

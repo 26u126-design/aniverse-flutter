@@ -1,16 +1,16 @@
 import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
-import '../models/models.dart';
+import 'models.dart';
 
-class StorageService {
-  static const _watchlistKey = 'av_watchlist_v1';
-  static const _downloadsKey = 'av_downloads_v1';
-  static const _pluginsKey = 'av_plugins_v1';
-  static const _langKey = 'av_lang_v1';
-  static const _subDubKey = 'av_subdub_v1';
-  static const _watchedPrefix = 'av_watched_';
-  static const _historyKey = 'av_history_v1';
-  static const _notesPrefix = 'av_notes_';
+class StorageRepository {
+  static const _watchlistKey = 'av_watchlist_v2';
+  static const _downloadsKey = 'av_downloads_v2';
+  static const _pluginsKey = 'av_plugins_v2';
+  static const _langKey = 'av_lang_v2';
+  static const _subDubKey = 'av_subdub_v2';
+  static const _historyKey = 'av_history_v2';
+  static const _watchedPrefix = 'av_watched_v2_';
+  static const _notesPrefix = 'av_notes_v2_';
 
   static const List<SourcePlugin> defaultPlugins = [
     SourcePlugin(
@@ -70,7 +70,7 @@ class StorageService {
   ];
 
   final SharedPreferences _prefs;
-  StorageService(this._prefs);
+  StorageRepository(this._prefs);
 
   String get language => _prefs.getString(_langKey) ?? 'en';
   Future<void> setLanguage(String code) => _prefs.setString(_langKey, code);
@@ -81,7 +81,7 @@ class StorageService {
   List<AnimeItem> getWatchlist() {
     final raw = _prefs.getString(_watchlistKey);
     if (raw == null) return [];
-    final list = jsonDecode(raw) as List;
+    final list = jsonDecode(raw) as List<dynamic>;
     return list.map((e) => AnimeItem.fromJson(e as Map<String, dynamic>)).toList();
   }
 
@@ -91,7 +91,7 @@ class StorageService {
   List<DownloadItem> getDownloads() {
     final raw = _prefs.getString(_downloadsKey);
     if (raw == null) return [];
-    final list = jsonDecode(raw) as List;
+    final list = jsonDecode(raw) as List<dynamic>;
     return list.map((e) => DownloadItem.fromJson(e as Map<String, dynamic>)).toList();
   }
 
@@ -101,7 +101,7 @@ class StorageService {
   List<SourcePlugin> getPlugins() {
     final raw = _prefs.getString(_pluginsKey);
     if (raw == null) return List.of(defaultPlugins);
-    final list = jsonDecode(raw) as List;
+    final list = jsonDecode(raw) as List<dynamic>;
     return list.map((e) => SourcePlugin.fromJson(e as Map<String, dynamic>)).toList();
   }
 
@@ -119,7 +119,7 @@ class StorageService {
   List<HistoryEntry> getHistory() {
     final raw = _prefs.getString(_historyKey);
     if (raw == null) return [];
-    final list = jsonDecode(raw) as List;
+    final list = jsonDecode(raw) as List<dynamic>;
     return list.map((e) => HistoryEntry.fromJson(e as Map<String, dynamic>)).toList();
   }
 
@@ -142,7 +142,7 @@ class StorageService {
   List<WatchNote> getNotes(int malId) {
     final raw = _prefs.getString('$_notesPrefix$malId');
     if (raw == null) return [];
-    final list = jsonDecode(raw) as List;
+    final list = jsonDecode(raw) as List<dynamic>;
     return list.map((e) => WatchNote.fromJson(e as Map<String, dynamic>)).toList();
   }
 
